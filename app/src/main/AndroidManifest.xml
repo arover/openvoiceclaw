@@ -151,6 +151,15 @@
             android:name="com.openclaw.assistant.ui.setup.AgentVoiceSetupActivity"
             android:exported="false"
             android:theme="@style/Theme.OpenClawAssistant" />
+        <!-- On-device ZXing QR scanner (no Google Play Services required).
+             The library AAR already declares CaptureActivity; this app-level entry
+             pins it to portrait and marks it non-exported, resolving any manifest
+             merge conflict on those attributes. -->
+        <activity
+            android:name="com.journeyapps.barcodescanner.CaptureActivity"
+            android:screenOrientation="portrait"
+            android:exported="false"
+            tools:replace="android:screenOrientation" />
         <!-- Deep-link target for WakeHermesClaw pairing QR codes. Any QR scanner on the
              phone (including the stock camera app on modern Android) routes
              agentvoice://setup?... or agentvoice://hermes/setup?... here. -->

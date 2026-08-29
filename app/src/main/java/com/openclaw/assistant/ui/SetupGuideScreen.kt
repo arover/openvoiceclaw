@@ -10,10 +10,8 @@ import android.os.Build
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
-import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -516,6 +514,32 @@ private fun ConnectionStep(
     val effectiveMode = if (mode == ConnectionMode.Manual) ConnectionMode.SetupCode else mode
     var pairingStatus by rememberSaveable { mutableStateOf<String?>(null) }
     var pairingReview by remember { mutableStateOf<EditablePairingPayload?>(null) }
+    // On-device ZXing scanner — replaces the Google Play Services Code Scanner (no
+    // Google Play Services pre-check needed). Cancelling (contents == null) is ignored.
+    val setupScanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val rawValue = result.contents
+        if (rawValue != null) {
+            val raw = rawValue.trim()
+            val pairingPayload = parsePairingPayload(raw)
+            if (pairingPayload != null) {
+                applyPairingPayload(context, pairingPayload, BackendType.OPENCLAW_GATEWAY)
+                pairingPayload.openClawSetupCode?.let(onSetupCodeChange)
+                onModeChange(ConnectionMode.SetupCode)
+            } else {
+                // agentvoice-pair/openclaw can wrap the Gateway setup code in
+                // {"setupCode":"base64..."} JSON; extract the inner code.
+                val code = try {
+                    org.json.JSONObject(raw)
+                        .optString("setupCode")
+                        .takeIf { it.isNotBlank() } ?: raw
+                } catch (_: Exception) {
+                    raw
+                }
+                onSetupCodeChange(code)
+            }
+        }
+        // rawValue == null (cancelled) — no action needed.
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // スクロール可能なコンテンツ部分
@@ -573,53 +597,7 @@ private fun ConnectionStep(
 
             OutlinedButton(
                 onClick = {
-                    val options = GmsBarcodeScannerOptions.Builder()
-                        .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                        .build()
-                    val scanner = GmsBarcodeScanning.getClient(context, options)
-                    ModuleInstall.getClient(context)
-                        .areModulesAvailable(scanner)
-                        .addOnSuccessListener { response ->
-                            if (response.areModulesAvailable()) {
-                                scanner.startScan()
-                                    .addOnSuccessListener { barcode ->
-                                        barcode.rawValue?.let { rawValue ->
-                                            val raw = rawValue.trim()
-                                            val pairingPayload = parsePairingPayload(raw)
-                                            if (pairingPayload != null) {
-                                                applyPairingPayload(context, pairingPayload, BackendType.OPENCLAW_GATEWAY)
-                                                pairingPayload.openClawSetupCode?.let(onSetupCodeChange)
-                                                onModeChange(ConnectionMode.SetupCode)
-                                            } else {
-                                                // agentvoice-pair/openclaw can wrap the Gateway setup code in
-                                                // {"setupCode":"base64..."} JSON; extract the inner code.
-                                                val code = try {
-                                                    org.json.JSONObject(raw)
-                                                        .optString("setupCode")
-                                                        .takeIf { it.isNotBlank() } ?: raw
-                                                } catch (_: Exception) {
-                                                    raw
-                                                }
-                                                onSetupCodeChange(code)
-                                            }
-                                        }
-                                    }
-                                    .addOnFailureListener { /* scan cancelled or failed — no action needed */ }
-                            } else {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    context.getString(R.string.qr_scan_unavailable),
-                                    android.widget.Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        }
-                        .addOnFailureListener {
-                            android.widget.Toast.makeText(
-                                context,
-                                context.getString(R.string.qr_scan_unavailable),
-                                android.widget.Toast.LENGTH_LONG
-                            ).show()
-                        }
+                    setupScanLauncher.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE))
                 },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(16.dp),
@@ -803,35 +781,27 @@ private fun PairingScanButton(
     onScanned: (com.openclaw.assistant.ui.setup.PairingPayload) -> Unit
 ) {
     val context = LocalContext.current
+    // On-device ZXing scanner — replaces the Google Play Services Code Scanner.
+    // Cancelling (contents == null) is silently ignored.
+    val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val raw = result.contents?.trim().orEmpty()
+        val pairingPayload = parsePairingPayload(raw)
+        if (pairingPayload != null) {
+            onScanned(pairingPayload)
+        } else if (raw.startsWith("agentvoice://")) {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(raw)))
+        } else if (raw.isNotEmpty()) {
+            android.widget.Toast.makeText(
+                context,
+                context.getString(R.string.qr_scan_unavailable),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+        // raw.isEmpty() (cancelled or blank) — do nothing.
+    }
     OutlinedButton(
         onClick = {
-            val options = GmsBarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                .build()
-            val scanner = GmsBarcodeScanning.getClient(context, options)
-            scanner.startScan()
-                .addOnSuccessListener { barcode ->
-                    val raw = barcode.rawValue?.trim().orEmpty()
-                    val pairingPayload = parsePairingPayload(raw)
-                    if (pairingPayload != null) {
-                        onScanned(pairingPayload)
-                    } else if (raw.startsWith("agentvoice://")) {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(raw)))
-                    } else {
-                        android.widget.Toast.makeText(
-                            context,
-                            context.getString(R.string.qr_scan_unavailable),
-                            android.widget.Toast.LENGTH_LONG
-                        ).show()
-                    }
-                }
-                .addOnFailureListener {
-                    android.widget.Toast.makeText(
-                        context,
-                        context.getString(R.string.qr_scan_unavailable),
-                        android.widget.Toast.LENGTH_LONG
-                    ).show()
-                }
+            scanLauncher.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE))
         },
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),

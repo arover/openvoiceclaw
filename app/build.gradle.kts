@@ -261,8 +261,9 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-crashlytics")
 
-    // QR Code Scanning (Google Code Scanner — no camera permission required)
-    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // QR Code Scanning (on-device ZXing scanner — no Google Play Services required.
+    // Works on devices without Google Play Services, e.g. for QR pairing.)
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }
 
 tasks.withType<Test>().configureEach {

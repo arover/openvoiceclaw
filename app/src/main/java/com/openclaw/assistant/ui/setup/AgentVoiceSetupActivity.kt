@@ -6,10 +6,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -170,6 +170,27 @@ private fun UnifiedPairingCard(includeHermes: Boolean, includeOpenClaw: Boolean)
     val context = LocalContext.current
     var status by remember { mutableStateOf<String?>(null) }
     var pairingReview by remember { mutableStateOf<EditablePairingPayload?>(null) }
+    // On-device ZXing scanner — replaces the Google Play Services Code Scanner, so it
+    // works on devices without Google Play Services. Cancelling (contents == null) is
+    // intentionally ignored; no unavailable toast is shown for a cancel.
+    val scanLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val raw = result.contents?.trim().orEmpty()
+        val pairingPayload = parsePairingPayload(raw)
+        if (pairingPayload != null) {
+            pairingReview = pairingPayload.toEditablePairingPayload()
+            applyPairingPayload(context, pairingPayload, null)
+            status = context.getString(R.string.setup_code_applied)
+        } else if (raw.startsWith("agentvoice://")) {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(raw)))
+        } else if (raw.isNotEmpty()) {
+            android.widget.Toast.makeText(
+                context,
+                context.getString(R.string.qr_scan_unavailable),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+        // raw.isEmpty() (cancelled or blank) — do nothing.
+    }
     val installCommand = "curl -fsSL https://raw.githubusercontent.com/yuga-hashimoto/openclaw-assistant/main/integrations/agentvoice-pair/install.sh | bash"
     val pairCommand = "agentvoice-pair"
     val scopeText = when {
@@ -196,29 +217,7 @@ private fun UnifiedPairingCard(includeHermes: Boolean, includeOpenClaw: Boolean)
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
                 onClick = {
-                    val options = GmsBarcodeScannerOptions.Builder()
-                        .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-                        .build()
-                    GmsBarcodeScanning.getClient(context, options)
-                        .startScan()
-                        .addOnSuccessListener { barcode ->
-                            val raw = barcode.rawValue?.trim().orEmpty()
-                            val pairingPayload = parsePairingPayload(raw)
-                            if (pairingPayload != null) {
-                                pairingReview = pairingPayload.toEditablePairingPayload()
-                                applyPairingPayload(context, pairingPayload, null)
-                                status = context.getString(R.string.setup_code_applied)
-                            } else if (raw.startsWith("agentvoice://")) {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(raw)))
-                            } else {
-                                android.widget.Toast.makeText(
-                                    context,
-                                    context.getString(R.string.qr_scan_unavailable),
-                                    android.widget.Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        }
-                        .addOnFailureListener { /* cancelled */ }
+                    scanLauncher.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE))
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.av_pairing_scan_qr)) }
