@@ -924,6 +924,7 @@
     <string name="qr_scan_prompt">Scan QR Code</string>
 <string name="qr_scan_desc">Align the QR code within the frame to scan it</string>
     <string name="qr_scan_unavailable">QR scanning is unavailable.</string>
+    <string name="qr_scan_invalid">This QR is not a recognized pairing code. Run `agentvoice-pair` on the host and scan that QR.</string>
     <string name="setup_guide_qr_scan_title">OpenClaw QR pairing</string>
     <string name="setup_guide_qr_scan_cmd_label">Run this on the OpenClaw host, then scan the QR in this app:</string>
     <string name="setup_guide_code_input_title">Option 2: Enter Setup Code</string>

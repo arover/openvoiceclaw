@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import androidx.activity.ComponentActivity
@@ -183,9 +184,13 @@ private fun UnifiedPairingCard(includeHermes: Boolean, includeOpenClaw: Boolean)
         } else if (raw.startsWith("agentvoice://")) {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(raw)))
         } else if (raw.isNotEmpty()) {
+            // Scanner works — the content just isn't a recognized pairing payload.
+            // Log it so we can diagnose the QR being scanned (never claim the scanner
+            // is unavailable when it actually read something).
+            Log.d("AgentVoiceSetup", "Scanned QR not recognized (len=${raw.length}): ${raw.take(200)}")
             android.widget.Toast.makeText(
                 context,
-                context.getString(R.string.qr_scan_unavailable),
+                context.getString(R.string.qr_scan_invalid),
                 android.widget.Toast.LENGTH_LONG
             ).show()
         }

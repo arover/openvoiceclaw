@@ -526,6 +526,7 @@ private fun ConnectionStep(
                 pairingPayload.openClawSetupCode?.let(onSetupCodeChange)
                 onModeChange(ConnectionMode.SetupCode)
             } else {
+                Log.d("SetupGuide", "ConnectionStep QR not a pairing payload (len=${raw.length}): ${raw.take(200)}")
                 // agentvoice-pair/openclaw can wrap the Gateway setup code in
                 // {"setupCode":"base64..."} JSON; extract the inner code.
                 val code = try {
@@ -791,9 +792,12 @@ private fun PairingScanButton(
         } else if (raw.startsWith("agentvoice://")) {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(raw)))
         } else if (raw.isNotEmpty()) {
+            // Scanner works — the content just isn't a recognized pairing payload.
+            // Log it so we can diagnose the QR being scanned.
+            Log.d("SetupGuide", "Scanned QR not recognized (len=${raw.length}): ${raw.take(200)}")
             android.widget.Toast.makeText(
                 context,
-                context.getString(R.string.qr_scan_unavailable),
+                context.getString(R.string.qr_scan_invalid),
                 android.widget.Toast.LENGTH_LONG
             ).show()
         }
